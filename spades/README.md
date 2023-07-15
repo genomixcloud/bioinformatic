@@ -60,7 +60,7 @@ docker run --name spades --rm -ti \
 -e AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID}" \
 -e AWS_SECRET_ACCESS_KEY="${AAWS_SECRET_ACCESS_KEY}" \
 --mount src="$(pwd)",target=/data,type=bind \
-${your_own_workspace}/spades /src/spades.sh
+${your_own_workspace}/spades /src/spades.sh s3://fastq_forward_uri s3://fastq_reverse_uri
 ```
 
 **AWS S3 + AWS ECS + AWS BATCH**
