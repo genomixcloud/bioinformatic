@@ -6,4 +6,4 @@ channels:
 dependencies:
   - ncbi-amrfinderplus>=3.11.2
   - python=3.10
-  - bakta=1.8.2
+  - bakta=1.11.4
