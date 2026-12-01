@@ -12,7 +12,7 @@
       "AWS/EFS",
       "ClientConnections",
       "FileSystemId",
-      "fs-05846c89e2da6b943",
+      "fs-XXXXXXXXXXXXXXXXX",
       {
         "stat": "Sum",
         "label": "Client connections"

@@ -12,7 +12,7 @@
       "AWS/EFS",
       "MeteredIOBytes",
       "FileSystemId",
-      "fs-05846c89e2da6b943",
+      "fs-XXXXXXXXXXXXXXXXX",
       {
         "id": "mt",
         "stat": "Sum",
@@ -23,7 +23,7 @@
       "AWS/EFS",
       "PermittedThroughput",
       "FileSystemId",
-      "fs-05846c89e2da6b943",
+      "fs-XXXXXXXXXXXXXXXXX",
       {
         "id": "pt",
         "stat": "Average",

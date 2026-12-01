@@ -1,6 +1,6 @@
 # Bakta profiling on AWS
 
-Status: **first full run analysed.** Built from one test batch (5 samples, 5 EC2 instances, one job each) on 2026-11-13. Sources: CloudWatch EC2 and EFS metrics, the job logs from CloudWatch Logs, and Bakta's own log file (`assembly.log`) for each job. CloudWatch graph definitions and screenshots are in [`graphs/`](graphs) (see [section 9](#9-charts)). Reviewed by the `bioinformatic-python` agent on 2026-11-15; its corrections are included. Cost and scaling are out of scope here. The cost analysis is in [cost_bakta.md](cost_bakta.md). Values marked **TBD** need data that isn't in these sources. See [section 10](#10-open-questions-and-data-still-needed).
+Status: **first full run analysed.** Built from one test batch (5 samples, 5 EC2 instances, one job each) on 2026-11-13. Sources: CloudWatch EC2 and EFS metrics, the job logs from CloudWatch Logs, and Bakta's own log file (`assembly.log`) for each job. CloudWatch graph definitions and screenshots are in [`graphs/`](graphs) (see [section 9](#9-charts)). Reviewed by the `bioinformatic-python` agent on 2026-11-15; its corrections are included. Cost and scaling are out of scope here. The cost breakdown, in percentages, is in [percentages_bakta.md](percentages_bakta.md). Values marked **TBD** need data that isn't in these sources. See [section 10](#10-open-questions-and-data-still-needed).
 
 ## Key findings
 
@@ -10,7 +10,7 @@ Status: **first full run analysed.** Built from one test batch (5 samples, 5 EC2
 4. **Diamond (PSC/PSCC search) is 19 % of the run (median 6:21)** and streams about 46.5 GB per job from EFS, with only 4–6 vCPUs busy. The 5 jobs together peaked at 680 MB/s of reads. That is only **21 % of the file system's throughput limit**, because EFS counts reads at one third against `PermittedThroughput`. So Diamond is not held back by the file system's limit. Each instance read at 100–145 MB/s; why it isn't faster (IA latency, the NFS client, or Diamond's own way of loading the database) is **not proven yet**.
 5. **A second Diamond search, for pseudogene candidates, takes 11 % (3:38).** It reads the database from the instance's memory, not from EFS, so it shows how long Diamond takes even with the data local. The pseudogene logic itself takes under 1 s. The RNA stages take 10 % (3:21). Everything else, including CDS prediction, AMRFinderPlus, Pfam and export, adds up to about 1 minute.
 6. **The jobs move in lockstep.** Three jobs started Diamond up to 8 s apart and finished it within 0.08 s of each other (10:49:01.700–.782); the two jobs that started last were the fastest. A likely cause, not yet proven: the first job to read a part of the database pays the IA latency, and jobs that read the same data shortly after (same species, so mostly the same database pages) are served faster.
-7. **Cost: about ***REMOVED*** per sample, and EFS reads are 74 % of it.** See [cost_bakta.md](cost_bakta.md).
+7. **Cost: EFS reads are 74 % of the cost of each sample, compute about 26 %.** See [percentages_bakta.md](percentages_bakta.md).
 8. **The job wrapper has two bugs**, reported here and not fixed: it runs `bakta` a second time after it succeeds, and it has an unterminated here-document. See [section 5](#5-variability-and-failures).
 
 ## Contents
@@ -40,7 +40,7 @@ Find where Bakta spends its time on AWS Batch when the **full** database is read
 |---|---|
 | Bakta only | Assembly (SPAdes), Pilon, Roary |
 | Technical metrics: run time per stage, CPU, network, EBS, EFS | Scaling (thread count, genome size, instance families) |
-| One setting: `--threads 16`, one job per instance | Cost: see [cost_bakta.md](cost_bakta.md) |
+| One setting: `--threads 16`, one job per instance | Cost: see [percentages_bakta.md](percentages_bakta.md) |
 
 ### Software
 
@@ -80,7 +80,7 @@ From the dependency check at the top of every `assembly.log`. The versions are t
 
 | Setting | Value |
 |---|---|
-| File system | `fs-05846c89e2da6b943`, mounted at `/mnt/efs/bakta_db` |
+| File system | `fs-XXXXXXXXXXXXXXXXX`, mounted at `/mnt/efs/bakta_db` |
 | Availability | **One Zone** (single Availability Zone) |
 | Performance mode | General Purpose |
 | Throughput mode | Elastic (`PermittedThroughput` = 1 GiB/s of metered throughput for the whole run; reads count at one third, so about 3 GiB/s of reads) |
@@ -347,7 +347,7 @@ The last two jobs ran about 2 minutes behind the first three, so the windows ove
 * **Diamond is the largest data transfer: ~46.5 GB per job in 5:24–6:29** (100–145 MB/s per job), in reads of almost 1 MiB (the NFS maximum). That fits Diamond streaming the PSC and PSCC protein databases. It is still not CPU-bound: only 4–6 of 16 vCPUs are busy. **Diamond's time depends on the database, not on the number of queries:** Sample_BB_S7 searched 543 proteins (the others 233–240) and was among the fastest (328 s).
 * **Shared throughput.** EFS compares *metered* throughput with `PermittedThroughput`, and reads are metered at one third of their size. With 5 jobs in the Diamond stage at the same time, utilization peaked at 21 % as a one-minute average (higher peaks within the minute are possible). At ~136 MB/s of reads per job, about 20–23 jobs in the Diamond stage at once would reach the limit. Each job read at 100–145 MB/s, well below the 500 MiB/s per-client limit of a One Zone file system, so neither limit explains Diamond's speed. **The cause is not proven.** ~136 MB/s in ~1 MiB reads at ~35 ms fits about 5 MB in flight (an NFS read-ahead window), but it equally fits a single-connection client limit or Diamond loading its database serially. Mount options, `read_ahead_kb` and Diamond's own timings (`-v`) are needed to tell.
 * **Metadata operations during the sORF lookups.** Metadata ops are ~0 per second during the CDS UPS lookup but 70–80 per second during the sORF UPS lookup (10:57–11:02), about one per sORF lookup. The cause is unknown: possibly SQLite checking the file for changes, or NFS refreshing file attributes. Opening the database as read-only and immutable (`immutable=1`) is worth testing. `/proc/self/mountstats` would show the operation types.
-* **One Zone.** The file system has a single mount target, in one Availability Zone. Instances in other AZs of the region can still mount it, but every byte crosses AZs: more latency, and a cross-AZ data charge ([cost_bakta.md](cost_bakta.md)). Which subnets the compute environment uses is **TBD**.
+* **One Zone.** The file system has a single mount target, in one Availability Zone. Instances in other AZs of the region can still mount it, but every byte crosses AZs: more latency, and a cross-AZ data charge ([percentages_bakta.md](percentages_bakta.md)). Which subnets the compute environment uses is **TBD**.
 
 ---
 
@@ -424,8 +424,8 @@ Sample_A1_S8 (35:43): the most fragmented assembly (144 contigs before filtering
 
 ### Recommendations
 
-1. **Get the database out of IA.** Either set "Transition into Standard" to *On first access*, or turn off the IA transition for the database file system. Then re-run the same 5 genomes and compare the UPS lookups (15:49 per job now) and Diamond (6:21). This is the smallest change and directly tests the latency finding. Cost effect: see [cost_bakta.md](cost_bakta.md).
-2. **Test the database on local storage.** Use the same genomes with the database copied to instance-store NVMe (e.g. r5d or m5d) or to an EBS gp3 volume, or baked into an AMI or snapshot (pre-warmed, because snapshots load lazily). Small random reads, which are 57 % of the run, are where local disk gains most over NFS. Diamond won't drop to near zero: the second Diamond search took ~3.6 min with the data already in memory. This answers "where should the database live". It is also the only option that removes the EFS read charges ([cost_bakta.md](cost_bakta.md)).
+1. **Get the database out of IA.** Either set "Transition into Standard" to *On first access*, or turn off the IA transition for the database file system. Then re-run the same 5 genomes and compare the UPS lookups (15:49 per job now) and Diamond (6:21). This is the smallest change and directly tests the latency finding. Cost effect: see [percentages_bakta.md](percentages_bakta.md).
+2. **Test the database on local storage.** Use the same genomes with the database copied to instance-store NVMe (e.g. r5d or m5d) or to an EBS gp3 volume, or baked into an AMI or snapshot (pre-warmed, because snapshots load lazily). Small random reads, which are 57 % of the run, are where local disk gains most over NFS. Diamond won't drop to near zero: the second Diamond search took ~3.6 min with the data already in memory. This answers "where should the database live". It is also the only option that removes the EFS read charges ([percentages_bakta.md](percentages_bakta.md)).
 3. **Decide whether the sORF and pseudogene steps are needed.** The sORF step takes ~8 min (24 %) and finds 2–4 sORFs per genome. `--skip-sorf` would remove it. The pseudogene step takes ~3.6 min (11 %), almost all of it the second Diamond search, and finds 3–13 pseudogenes (`--skip-pseudo`). The circular plot takes 22 s (`--skip-plot`). These options change the output: sORFs appear as CDS in the GFF that Roary uses, so check this with whoever uses the results before switching anything off, and use the same setting for every sample in a comparison. The light database would remove the UPS/IPS lookups and the 46 GB scan, but it changes gene names and cross-references; use it only as a comparison point, not for production.
 4. **Don't change `--threads` or vCPU yet.** At most ~10 of 16 vCPUs are used, and ~2.4 on average, but that is because Bakta is waiting on I/O. Measure the CPU again once the database is local, because the bottleneck may move to the CPU.
 5. **EFS throughput limit: not a concern at this size.** Five jobs used 21 % of the file system's limit during Diamond. About 20–23 jobs in the Diamond stage at once would reach it.
@@ -437,7 +437,7 @@ Sample_A1_S8 (35:43): the most fragmented assembly (144 contigs before filtering
    * optionally set `PYTHONUNBUFFERED=1` in the wrapper so the CloudWatch log arrives line by line.
 7. **Fix the wrapper** (second `bakta` call, unterminated here-document). Reported only; the code is not changed in this phase.
 8. **Job size: pending.** The memory peak is needed before choosing the memory request (peak plus 20–30 % headroom) and the instance type. Size it with the page cache in mind: the ~47 GB of protein database kept in memory is what makes the pseudogene-candidate search fast. A smaller instance could lose it. Comparing instance types is out of scope here.
-9. **Test 2–3 samples per instance**, one after another or together. They would share the ~47 GB already cached, so each extra sample might avoid most of its EFS read. That would save time and most of the EFS read charge ([cost_bakta.md](cost_bakta.md)). Measure time and EFS bytes per sample.
+9. **Test 2–3 samples per instance**, one after another or together. They would share the ~47 GB already cached, so each extra sample might avoid most of its EFS read. That would save time and most of the EFS read charge ([percentages_bakta.md](percentages_bakta.md)). Measure time and EFS bytes per sample.
 10. **Look at how the database is opened.** About one read is in flight during the UPS lookups, and the sORF lookups add one metadata operation each. Check the Bakta source in the image and test opening the database as read-only and immutable. Reported only; no code changes in this phase.
 
 ---
@@ -528,6 +528,6 @@ The CloudWatch graph definitions (`*.bakta.json`) and screenshots (`*.png`) are 
 | `i-<instance-id>.assembly.log` (5 files) | Bakta's own log for each job |
 | `i-<instance-id>.log-events.bakta` (5 files) | Job stdout from CloudWatch Logs (wrapper and Bakta) |
 | `i-<instance-id>.ec2.stats.bakta.json` (5 files) | `aws cloudwatch get-metric-data`, namespace `AWS/EC2`, 10:26–11:10 UTC |
-| `fs-05846c89e2da6b943.stats.bakta.json` | `aws cloudwatch get-metric-data`, namespace `AWS/EFS`, 10:26–11:10 UTC |
+| `fs-XXXXXXXXXXXXXXXXX.stats.bakta.json` | `aws cloudwatch get-metric-data`, namespace `AWS/EFS`, 10:26–11:10 UTC |
 
 Instance IDs: `i-04366523d15f5d0da`, `i-072ae09e3f8a8a46a`, `i-082ba1ed032b65262`, `i-087b88d15d0f9ad60`, `i-0dde0a81430178b0b`.

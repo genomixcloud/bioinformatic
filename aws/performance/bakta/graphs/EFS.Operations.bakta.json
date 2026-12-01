@@ -12,7 +12,7 @@
       "AWS/EFS",
       "DataReadIOBytes",
       "FileSystemId",
-      "fs-05846c89e2da6b943",
+      "fs-XXXXXXXXXXXXXXXXX",
       {
         "id": "d",
         "stat": "SampleCount",
@@ -23,7 +23,7 @@
       "AWS/EFS",
       "MetadataIOBytes",
       "FileSystemId",
-      "fs-05846c89e2da6b943",
+      "fs-XXXXXXXXXXXXXXXXX",
       {
         "id": "m",
         "stat": "SampleCount",
