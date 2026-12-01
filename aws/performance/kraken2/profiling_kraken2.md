@@ -6,7 +6,7 @@ Status: **first run analysed.** Built from one test batch (5 samples, 5 EC2 inst
 
 1. **Each job ran for 4:26–8:10 (median 6:34), and 92–95 % of that time was loading the database: 4:04–7:44 (median 6:12).** Every job read about **103 GiB from EFS**: the whole Kraken2 Standard index, read in 1 MiB sequential reads. The size is consistent with the Standard release of June 2026 (103.1 GiB). The CPU was at 4.5–7 % (about 1 vCPU of 16) during the load. Classifying the reads took 9.0 s on the one job with Kraken2's summary, and about 9–14 s on all jobs judging by their last per-read event. Everything after the load took 14.5–19.4 s, growing with the input size. The input download took about 3 s.
 2. **How long a job took depended on its read speed, and in this run the later-starting jobs read faster.** The first job loaded at 239 MB/s on average and took 8:10. The last two started 4.5 minutes later and loaded at 381–454 MB/s, taking 4:26 and 5:11. Three jobs that started up to 2:06 apart **finished loading within 3.1 s of each other** (13:29:50.8–13:29:53.9), and two of them within 0.23 s. With 5 jobs and no repeats, this is a pattern, not a proven effect. The pattern is the same as in the Bakta run: data that another job has just read seems to be served faster. This is a hypothesis, not proven.
-3. **The database is on the same EFS file system as the Bakta database (`fs-05846c89e2da6b943`), and the whole file system is in Infrequent Access (IA).** At 103 GiB, Kraken2 is more than half of the file system's 189.6 GiB. That probably explains most of the "extra ~140 GB" that the Bakta profiling couldn't account for.
+3. **The database is on the same EFS file system as the Bakta database (`fs-XXXXXXXXXXXXXXXXX`), and the whole file system is in Infrequent Access (IA).** At 103 GiB, Kraken2 is more than half of the file system's 189.6 GiB. That probably explains most of the "extra ~140 GB" that the Bakta profiling couldn't account for.
 4. **The 5 loads together peaked at 1.65 GB/s, which is 51 % of the file system's throughput limit.** About 7–10 Kraken2 jobs loading at the same time would reach the limit, or fewer if Bakta jobs are running Diamond on the same file system at the same time.
 5. **Cost: EFS reads are 97 % of the cost of each sample** (compute is under 3 %). See [percentages_kraken2.md](percentages_kraken2.md).
 6. **The memory headroom is small.** The job requests 115,000 MiB (112.3 GiB) and loads a 103 GiB database into it, which leaves about 9 GiB. With the current Standard release (Oct 2026, 109.4 GiB) it would leave under 3 GiB. The Bakta job already requests 122,880 MiB on the same instance type, so the request can go up by about 7.7 GiB.
@@ -79,7 +79,7 @@ The same file system as the Bakta database. Its settings are described in the [B
 
 | Setting | Value |
 |---|---|
-| File system | `fs-05846c89e2da6b943`. Kraken2 mount path **TBD** |
+| File system | `fs-XXXXXXXXXXXXXXXXX`. Kraken2 mount path **TBD** |
 | Availability | One Zone |
 | Throughput mode | Elastic (`PermittedThroughput` = 1 GiB/s of metered throughput; reads count at one third, so about 3 GiB/s of reads) |
 | Lifecycle | Into IA after 14 days; no "Transition into Standard" |
@@ -425,6 +425,6 @@ Still to make, from the data already collected except where noted:
 | `<job-id>.kraken.summary.tsv` (5 files) | `aws logs filter-log-events` on `/batch/biotools-kraken2`: the non per-read lines of each job (S3 transfers, "Loading database information... done.", warnings) |
 | `kraken2.logs.incomingbytes.json` | `aws cloudwatch get-metric-data`, namespace `AWS/Logs`, IncomingBytes and IncomingLogEvents of `/batch/biotools-kraken2`, 13:15–13:40 UTC |
 | `i-<instance-id>.ec2.stats.kraken2.json` (5 files) | `aws cloudwatch get-metric-data`, namespace `AWS/EC2`, 13:20–13:31 UTC |
-| `fs-05846c89e2da6b943.stats.kraken2.json` | `aws cloudwatch get-metric-data`, namespace `AWS/EFS`, 13:18–13:31 UTC |
+| `fs-XXXXXXXXXXXXXXXXX.stats.kraken2.json` | `aws cloudwatch get-metric-data`, namespace `AWS/EFS`, 13:18–13:31 UTC |
 
 Instance IDs: `i-03af2f62857655d64`, `i-05dcd73d4cab124f5`, `i-0a9b9340c95a31c35`, `i-0b9d8421ed2492e8e`, `i-0e40ae0063bb8ed3c`.

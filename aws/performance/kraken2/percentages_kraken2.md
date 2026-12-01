@@ -24,7 +24,7 @@ The same price list as the [Bakta breakdown](../bakta/percentages_bakta.md#price
 | Comparison | Ratio |
 |---|---|
 | EFS One Zone Standard storage vs Infrequent Access storage | Standard is **13.2 ×** IA |
-| Reading 1 GB from IA: Elastic Throughput read charge vs IA read charge | 73 % Elastic / 27 % IA |
+| Reading 1 GB from IA vs from Standard | A GB read from IA costs **1.37 ×** a GB read from Standard: the IA read charge is 37 % of the Elastic read charge |
 | EFS access from another Availability Zone, per GB | **33 %** of the Elastic read charge, only if the instance is not in the file system's AZ |
 | r5d.4xlarge (with NVMe) vs r5.4xlarge, per hour | **+13.5 %** |
 | One minute of r5.4xlarge | **0.4 %** of a Kraken2 sample |
@@ -42,7 +42,7 @@ The file system uses **Elastic throughput**, which charges for every GB read. A 
 
 * **Moving the database to Standard removes only the IA read charge.** The Elastic charge stays, because Kraken2 still reads the whole ~103 GiB index from EFS for every sample.
 * **Only reading fewer bytes from EFS lowers the Elastic charge:** several samples per instance (the index stays in memory between samples), a copy on local disk, or a smaller database. See [Biggest cost lever](#biggest-cost-lever).
-* **Other throughput modes don't charge per GB read.** Provisioned has a fixed monthly fee for the throughput reserved. Bursting gives throughput in proportion to the data stored in Standard, so with the database in IA it may be too slow. **Neither is measured or priced yet.**
+* **Other throughput modes have no Elastic per-GB read charge.** The IA read charge still applies to every GB read from IA, whatever the mode. Provisioned has a fixed monthly fee for the throughput reserved. Bursting gives throughput in proportion to the data stored in Standard: with almost everything in IA, the baseline would be under 1 MiB/s and only burst credits could carry a load this size, so it would very likely be too slow. **Neither is measured or priced yet.**
 
 ## Cost per sample in this run
 
@@ -54,10 +54,10 @@ The file system uses **Elastic throughput**, which charges for every GB read. A 
 | S3 | 0.35–0.53 GB of trimmed reads in, a 75–79 KiB report out, a few requests per sample | < 0.3 % |
 | **Total** | | **100 %** |
 
-On top of that, the Kraken2 index takes about 103 GiB of the file system's IA storage: **about 31 % of a sample per month**, whatever the number of samples.
+On top of that, the Kraken2 index takes about 103 GiB of the file system's IA storage: **about 32 % of a sample per month**, whatever the number of samples.
 
 * **The cost per sample doesn't depend on the sample.** Every job reads the same 103 GiB, so the EFS charge is the same for a small or a large read set. Only the compute part varies, with the run time (4:26–8:10).
-* **Not included above: CloudWatch Logs.** The Kraken2 command has no `--output`, so every read pair is printed to stdout and goes to CloudWatch Logs ([profiling](profiling_kraken2.md#wrapper-issues-reported-not-fixed)). **Measured:** 535.8 MB (0.50 GiB) and 1.85 million events reached the log group for the 5 jobs, so about **+1.4 % per sample** in ingestion, plus storage while the logs are kept. Probably not all the lines arrived: with every read pair logged it would be at least 0.27 GiB per sample and **at least +3.4 % per sample**.
+* **Not included above: CloudWatch Logs.** The Kraken2 command has no `--output`, so every read pair is printed to stdout and goes to CloudWatch Logs ([profiling](profiling_kraken2.md#wrapper-issues-reported-not-fixed)). **Measured:** 535.8 MB (0.50 GiB) and 1.85 million events reached the log group for the 5 jobs, so about **+1.3 % per sample** in ingestion, plus storage while the logs are kept. Probably not all the lines arrived: with every read pair logged it would be at least 0.27 GiB per sample and **at least +3.5 % per sample**.
 * Compute here is the container run time only. The billed instance time also includes boot, image pull and the wait before Batch terminates the instance, so the compute share is a lower bound. **TBD:** the instance-hours actually billed (Cost Explorer or the Cost and Usage Report).
 * The EFS shares are worked out from the CloudWatch byte counts. **TBD:** check them in Cost Explorer for 2026-11-13 (usage types `EU-ETDataAccess-Bytes`, `EU-IADataAccess-Bytes` and `EU-IATimedStorage-Z-ByteHrs`). The Bakta run on the same day used the same file system, so separate the two by hour.
 * If the Batch instances run in a different AZ from the file system, each sample costs about **24 % more** (103.2 GiB of cross-AZ traffic). **TBD:** the subnets.
@@ -71,7 +71,7 @@ The lifecycle works as described in the [Bakta breakdown](../bakta/percentages_b
 * **Kraken2 reads every byte of its index on every run**, so with "Transition into Standard: On first access", the whole 103 GiB would move to Standard after the first run.
 * **The setting applies to the whole file system**, so the files Bakta reads would move too. To decide for Kraken2 alone, its database needs its own file system.
 
-For the Kraken2 index alone (103.2 GiB): extra storage **+386 % of a sample per month** (418 % instead of 31 %).
+For the Kraken2 index alone (103.2 GiB): extra storage **+386 % of a sample per month**, about 3.9 samples' worth (418 % instead of 32 %).
 
 The saving per sample is the IA read (26 % of a sample) plus the shorter run time (0.4 % of a sample per minute of r5.4xlarge). The run-time saving is **not measured**. With one sequential reader, the read rate is probably set by the read-ahead window ÷ latency ([profiling](profiling_kraken2.md#what-this-shows)), so Standard's lower latency could shorten the load. Not measured:
 
@@ -89,7 +89,7 @@ The lifecycle is set per file system, and every pipeline sample runs both Bakta 
 
 | | Value |
 |---|---|
-| Extra storage, whole file system (189.6 GiB) in Standard | **+453 % of a pipeline sample per month** |
+| Extra storage, whole file system (189.6 GiB) in Standard | **+453 % of a pipeline sample per month**, about 4.5 pipeline samples' worth |
 | Saving per sample (EFS charges only, 0 min faster) | Bakta IA reads + Kraken2 IA reads = **24 % of a pipeline sample** |
 | **Combined break-even** | **about 19 samples per month** |
 
@@ -102,18 +102,11 @@ The **EFS read charges (97 % of each sample)** come from reading the whole index
 | Option | What changes | Effect on cost per sample | What it costs |
 |---|---|---|---|
 | **Several samples per instance, one EFS read** (2–3 samples one after another inside one job on an r5.8xlarge, without `--memory-mapping`, which is slower in our setup) | The page cache keeps the index between runs, so it is read from EFS once per instance instead of once per sample | Saves up to **97 % of the cost of every extra sample** on the same instance, plus most of the load time | r5.8xlarge (256 GiB) instead of r5.4xlarge, with a job memory request of ≈215 GiB: the container's memory limit counts the page cache, and the cache and the process each need ~103 GiB. Separate jobs share the cache only through a shared (host) NFS mount. The r5.8xlarge hourly price is twice the r5.4xlarge (**to confirm** in the price list) |
-| **Copy in S3, loaded to local NVMe** (e.g. r5d.4xlarge) | No EFS reads. Reads from S3 in the same region have no per-GB charge **if S3 is reached through a gateway endpoint**. Through a NAT gateway, about 1.6 × the EFS Elastic read charge per GB, so each copy would cost about **115 % of a sample**, more than the EFS read charge it replaces (to confirm) | Saves about **97 % per sample** | r5d.4xlarge costs 13.5 % more per hour. Keeping 103 GiB in S3 Standard is about 55 % of a sample per month. The copy time per instance needs to be measured |
+| **Copy in S3, loaded to local NVMe** (e.g. r5d.4xlarge) | No EFS reads. Reads from S3 in the same region have no per-GB charge **if S3 is reached through a gateway endpoint**. Through a NAT gateway, about 1.6 × the EFS Elastic read charge per GB, so each copy would cost about **114 % of a sample**, more than the EFS read charge it replaces (to confirm) | With a gateway endpoint, saves about **97 % per sample**. Through a NAT gateway it costs more than it saves, unless one copy serves several samples | r5d.4xlarge costs 13.5 % more per hour. Keeping 103 GiB in S3 Standard is about 55 % of a sample per month. The copy time per instance needs to be measured |
 | **Smaller database** (Standard-16, 14.9 GiB) | 7 times fewer bytes read per sample | Read charges fall by about **86 %**, to about 14 % of today's cost per sample | Lower sensitivity, a different release, and results no longer comparable with earlier runs or partner laboratories. Needs validation against Standard on real samples. It also fits a much smaller instance |
 
 For comparison, the same lever for Bakta is worth up to 74 % of each extra Bakta sample ([percentages_bakta.md](../bakta/percentages_bakta.md#biggest-cost-lever)). With both tools on the same file system, a batch of 5 samples split about **64 % Kraken2 / 36 % Bakta**, and about **89 %** of the whole batch was EFS reads.
 
 ## Data still needed
 
-1. **Instance-hours actually billed** for the 5 instances.
-2. **EFS charges in Cost Explorer** for 2026-11-13, split by hour from the Bakta run: `EU-ETDataAccess-Bytes`, `EU-IADataAccess-Bytes`, `EU-IATimedStorage-Z-ByteHrs`.
-3. ~~CloudWatch Logs volume~~: measured (535.8 MB for 5 jobs). Still needed: the current CloudWatch Logs price.
-4. **Batch subnets vs the EFS AZ:** whether cross-AZ charges apply.
-5. **Run time with the database in Standard, on local disk, and from the page cache (second sample on r5.8xlarge)**, to replace the estimates above.
-6. **Time and EFS bytes per sample with 2–3 samples per instance.**
-7. **S3 path:** gateway endpoint or NAT gateway (decides whether the S3 → NVMe option has a per-GB charge).
-8. **Cost and speed of the Provisioned or Bursting throughput modes**, which have no per-GB read charge (see [How EFS charges for reads](#how-efs-charges-for-reads)).
+The measurements still missing are listed in [data_still_needed.md](../data_still_needed.md).

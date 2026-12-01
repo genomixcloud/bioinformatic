@@ -80,7 +80,7 @@ From the dependency check at the top of every `assembly.log`. The versions are t
 
 | Setting | Value |
 |---|---|
-| File system | `fs-05846c89e2da6b943`, mounted at `/mnt/efs/bakta_db` |
+| File system | `fs-XXXXXXXXXXXXXXXXX`, mounted at `/mnt/efs/bakta_db` |
 | Availability | **One Zone** (single Availability Zone) |
 | Performance mode | General Purpose |
 | Throughput mode | Elastic (`PermittedThroughput` = 1 GiB/s of metered throughput for the whole run; reads count at one third, so about 3 GiB/s of reads) |
@@ -528,6 +528,6 @@ The CloudWatch graph definitions (`*.bakta.json`) and screenshots (`*.png`) are 
 | `i-<instance-id>.assembly.log` (5 files) | Bakta's own log for each job |
 | `i-<instance-id>.log-events.bakta` (5 files) | Job stdout from CloudWatch Logs (wrapper and Bakta) |
 | `i-<instance-id>.ec2.stats.bakta.json` (5 files) | `aws cloudwatch get-metric-data`, namespace `AWS/EC2`, 10:26–11:10 UTC |
-| `fs-05846c89e2da6b943.stats.bakta.json` | `aws cloudwatch get-metric-data`, namespace `AWS/EFS`, 10:26–11:10 UTC |
+| `fs-XXXXXXXXXXXXXXXXX.stats.bakta.json` | `aws cloudwatch get-metric-data`, namespace `AWS/EFS`, 10:26–11:10 UTC |
 
 Instance IDs: `i-04366523d15f5d0da`, `i-072ae09e3f8a8a46a`, `i-082ba1ed032b65262`, `i-087b88d15d0f9ad60`, `i-0dde0a81430178b0b`.
